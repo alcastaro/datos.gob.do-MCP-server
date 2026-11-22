@@ -672,8 +672,16 @@ def _repair_csv_text(path: Path) -> Path:
         return path
     header = head[0].rstrip("\r\n")
 
-    # What the sniffer sees: the delimiter with the most fields on the header.
-    sniffed = max(_REPAIR_DELIMS, key=lambda d: len(_fields(header, d)))
+    # What the sniffer sees: a delimiter that gives every sampled line the same
+    # field count wins (DuckDB weighs consistency); else the most fields on the
+    # header. A comma file whose lines all end in `;;` is read as ';' that way.
+    lines = [x.rstrip("\r\n") for x in head if x.strip()]
+    steady = [
+        d
+        for d in _REPAIR_DELIMS
+        if len({len(_fields(x, d)) for x in lines}) == 1 and len(_fields(header, d)) > 1
+    ]
+    sniffed = max(steady or _REPAIR_DELIMS, key=lambda d: len(_fields(header, d)))
     record = _strip_padding(header, sniffed)
     if record is None:
         return path

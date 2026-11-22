@@ -9,6 +9,7 @@ Split into:
 
 from __future__ import annotations
 
+import csv
 import os
 from pathlib import Path
 
@@ -1365,6 +1366,26 @@ def test_repair_csv_unwraps_a_doubly_quoted_file(tmp_path):
     out = analytics._repair_csv_text(f)
     assert out != f
     assert out.read_text(encoding="utf-8").splitlines()[0] == "ISBN,EDITOR,TITULO"
+
+
+def test_repair_csv_splits_a_comma_file_padded_with_semicolons(tmp_path):
+    """The mirror image of the Excel export: commas inside, `;;` on every line,
+    and lines holding a comma inside a value quoted whole. Only ';' gives every
+    line the same width, so the sniffer picks it and the record lands in one
+    column (datos.gob.do, DAEH interhospital transfers 2024-2026)."""
+    f = tmp_path / "traslados.csv"
+    f.write_text(
+        "NO.,MES,PROVINCIA,DIAGNOSTICO,SEXO;;\n"
+        "1,ENERO,LA ROMANA,TRAUMA CRANEO,MASCULINO;;\n"
+        '"19,ENERO,LA ROMANA,""TRAUMA CRANEAL, OTORRAGIA"",MASCULINO";;\n'
+        "20,FEBRERO,LA ALTAGRACIA,FRACTURA,FEMENINO;;\n",
+        encoding="utf-8",
+    )
+    out = analytics._repair_csv_text(f)
+    assert out != f
+    rows = list(csv.reader(out.read_text(encoding="utf-8").splitlines()))
+    assert rows[0] == ["NO.", "MES", "PROVINCIA", "DIAGNOSTICO", "SEXO"]
+    assert rows[2][3] == "TRAUMA CRANEAL, OTORRAGIA" and len(rows[2]) == 5
 
 
 def test_repair_csv_leaves_a_genuine_single_column_file_alone(tmp_path):
